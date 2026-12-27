@@ -1,10 +1,15 @@
 import { Link } from 'react-router-dom'
+import { ShoppingCart } from 'lucide-react'
+import { useCart } from '../context/Cart'
+import { useToast } from '../context/Toast'
 import type { Product } from '../lib/types'
 import { firstImage } from '../lib/data'
 import { rupiah } from '../lib/utils'
 
 export default function ProductCard({ p, avail }: { p: Product; avail?: number }) {
   const img = firstImage(p)
+  const { add, items } = useCart(); const toast = useToast()
+  const inCart = items.some(i => i.product_id === p.id)
   const ok = p.status === 'available' && (avail === undefined || avail > 0)
   const label = p.status !== 'available' ? (p.status === 'maintenance' ? 'Perawatan' : 'Tidak tersedia') : avail === undefined ? 'Tersedia' : avail > 0 ? `Tersedia ${avail}` : 'Sedang disewa'
   return (
@@ -22,6 +27,10 @@ export default function ProductCard({ p, avail }: { p: Product; avail?: number }
           <Link to={`/produk/${p.slug}`} className="btn-ghost btn-sm">Lihat Detail</Link>
           <Link to={`/produk/${p.slug}#sewa`} className={`btn-primary btn-sm ${ok ? '' : 'opacity-50'}`}>Sewa</Link>
         </div>
+        <button type="button" disabled={p.status !== 'available'} className="btn-ghost btn-sm mt-2 w-full gap-1.5 disabled:opacity-40"
+          onClick={() => { add(p.id, 1); toast(inCart ? 'Jumlah di keranjang ditambah' : 'Masuk ke keranjang') }}>
+          <ShoppingCart size={15} />{inCart ? 'Tambah lagi ke keranjang' : 'Masukkan keranjang'}
+        </button>
       </div>
     </article>
   )

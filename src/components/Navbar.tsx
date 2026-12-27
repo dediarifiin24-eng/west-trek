@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/Auth'
+import { ShoppingCart } from 'lucide-react'
+import { useCart } from '../context/Cart'
 import { Logo } from './ui'
+
+function CartLink() {
+  const { count } = useCart()
+  return (
+    <Link to="/keranjang" aria-label={`Keranjang, ${count} barang`} className="relative rounded-lg p-2 text-bone/80 transition hover:text-pine">
+      <ShoppingCart size={22} />
+      {count > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-pine px-1 text-[11px] font-extrabold text-ink">{count}</span>}
+    </Link>
+  )
+}
 
 export default function Navbar() {
   const { session, profile, isAdmin, signOut } = useAuth()
@@ -34,6 +46,7 @@ export default function Navbar() {
           <Link to={home('#kontak')} className={link}>Kontak</Link>
         </nav>
         <div className="hidden items-center gap-2 md:flex">
+          <CartLink />
           {session ? (
             <div className="relative">
               <button onClick={() => setMenu(m => !m)} className="flex items-center gap-2 rounded-full border border-white/15 py-1 pl-1 pr-3 text-sm font-semibold hover:border-pine" aria-haspopup="menu" aria-expanded={menu}>
@@ -57,15 +70,19 @@ export default function Navbar() {
             </>
           )}
         </div>
-        <button className="rounded-lg p-2 md:hidden" onClick={() => setOpen(o => !o)} aria-label="Menu" aria-expanded={open}>
+        <div className="flex items-center md:hidden">
+        <CartLink />
+        <button className="rounded-lg p-2" onClick={() => setOpen(o => !o)} aria-label="Menu" aria-expanded={open}>
           <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
         </button>
+        </div>
       </div>
       {open && (
         <div className="slidein border-t border-white/10 bg-ink/95 px-4 pb-4 md:hidden">
           <div className="flex flex-col py-2">
             <Link className={link} to="/">Home</Link>
             <Link className={link} to="/produk">Produk</Link>
+            <Link className={link} to="/keranjang">Keranjang</Link>
             <Link className={link} to={home('#kategori')}>Kategori</Link>
             <Link className={link} to={home('#tentang')}>Tentang Kami</Link>
             <Link className={link} to={home('#kontak')}>Kontak</Link>

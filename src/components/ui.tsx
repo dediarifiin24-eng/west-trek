@@ -69,3 +69,11 @@ export const NeedSetup = () => (
     <Link to="/" className="btn-ghost mt-4">Muat ulang</Link>
   </div>
 )
+
+// Pemberitahuan jaminan saat pengambilan barang
+export const JaminanNotice = ({ className = '' }: { className?: string }) => (
+  <div className={`rounded-xl border border-sun/40 bg-sun/10 p-4 text-sm ${className}`} role="note">
+    <p className="font-semibold text-sun">Jaminan saat pengambilan barang</p>
+    <p className="mt-1 text-bone/80">Penyewa wajib membawa <b className="text-bone">KTP atau kartu pelajar (asli)</b> sebagai jaminan saat mengambil barang.</p>
+  </div>
+)
