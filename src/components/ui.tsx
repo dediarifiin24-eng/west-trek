@@ -4,9 +4,7 @@ import { Link } from 'react-router-dom'
 export function Logo({ className = 'h-9' }: { className?: string }) {
   return (
     <span className="flex items-center gap-2.5">
-      <svg viewBox="0 0 64 64" className={className} fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M32 58V36M32 36c-8 0-12-6-12-14M32 36c8 0 12-6 12-14M20 22c-6 0-9-5-9-13M44 22c6 0 9-5 9-13M20 22c0-6-3-11-8-14M44 22c0-6 3-11 8-14M32 36c-5-4-6-10-5-17M32 36c5-4 6-10 5-17" />
-      </svg>
+      <img src="/logo.png" alt="" className={`${className} w-auto`} draggable={false} />
       <span className="font-display text-2xl font-extrabold leading-none tracking-wide">WEST<span className="text-pine"> TREK</span></span>
     </span>
   )
