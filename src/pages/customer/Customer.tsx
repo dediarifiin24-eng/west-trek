@@ -248,12 +248,22 @@ export function Payments() {
       </Modal>
 
       <h2 className="mb-3 mt-8 font-display text-3xl font-bold">Riwayat pembayaran</h2>
-      {mine.length === 0 ? <Empty title="Belum ada pembayaran" /> : <div className="panel divide-y divide-white/10">{mine.map(p => (
-      <span>{p.rentals ? rentalTitle(p.rentals as any) : ''}</span>
-          <span className={`badge ${PAY_STATUS[p.payment_status]?.cls}`}>{PAY_STATUS[p.payment_status]?.label === 'Pending' ? 'Menunggu verifikasi' : PAY_STATUS[p.payment_status]?.label}</span></div>))}</div>}
-    </div>
-  )
-}
+      {mine.length === 0 ? (
+        <Empty title="Belum ada pembayaran" />
+      ) : (
+        <div className="panel divide-y divide-white/10">
+          {mine.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+              <span>{p.rentals ? rentalTitle(p.rentals as any) : ''}</span>
+              <span className={`badge ${PAY_STATUS[p.payment_status]?.cls}`}>
+                {PAY_STATUS[p.payment_status]?.label === 'Pending'
+                  ? 'Menunggu verifikasi'
+                  : PAY_STATUS[p.payment_status]?.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
 export function Notifications() {
   const [rows, setRows] = useState<Notification[] | null>(null)
