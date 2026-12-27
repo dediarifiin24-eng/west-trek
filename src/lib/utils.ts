@@ -87,3 +87,13 @@ export const csvCell = (v: unknown) => {
   const safe = typeof v === 'string' && /^[=+\-@\t\r]/.test(t) ? `'${t}` : t // cegah rumus berbahaya di Excel
   return `"${safe.replace(/"/g, '""')}"`
 }
+export const rentalTitle = (r: {
+  rental_code?: string | null
+  rental_items?: { quantity?: number; products?: { name?: string | null } | null }[] | null
+}) => {
+  const names = (r.rental_items ?? [])
+    .map(i => i.products?.name)
+    .filter((n): n is string => Boolean(n))
+  if (names.length === 0) return r.rental_code || 'Penyewaan'
+  return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1} lainnya`
+}
