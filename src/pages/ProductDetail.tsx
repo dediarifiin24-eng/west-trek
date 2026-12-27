@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ShoppingCart } from 'lucide-react'
+import { useCart } from '../context/Cart'
 import { supabase } from '../lib/supabase'
 import { PRODUCT_SELECT } from '../lib/data'
 import type { Product } from '../lib/types'
@@ -11,7 +13,7 @@ import { addDays, calcPrice, diffDays, rupiah, todayISO } from '../lib/utils'
 
 export default function ProductDetail() {
   const { slug } = useParams(); const nav = useNavigate(); const loc = useLocation()
-  const { session } = useAuth(); const toast = useToast()
+  const { session } = useAuth(); const toast = useToast(); const { add } = useCart()
   const [p, setP] = useState<Product | null | undefined>(undefined)
   const [related, setRelated] = useState<Product[]>([])
   const [img, setImg] = useState(0)
@@ -87,9 +89,12 @@ export default function ProductDetail() {
             {datesOk && avail !== null && qty > avail && <p className="mt-3 text-sm text-red-300">Jumlah melebihi stok yang tersedia pada tanggal itu.</p>}
             <div className="mt-4 flex items-end justify-between border-t border-white/10 pt-4">
               <div className="text-sm text-bone/60">Durasi {datesOk ? days : 0} hari × {qty} unit<br />Estimasi total <b className="font-display text-3xl text-sun">{rupiah(total)}</b></div>
-              <button className="btn-primary" disabled={!canRent || busy} onClick={submit}>{busy ? 'Mengirim…' : session ? 'Ajukan Penyewaan' : 'Login untuk menyewa'}</button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button className="btn-ghost gap-1.5" disabled={p.status !== 'available'} onClick={() => { add(p.id, qty); toast('Masuk ke keranjang') }}><ShoppingCart size={16} />Keranjang</button>
+                <button className="btn-primary" disabled={!canRent || busy} onClick={submit}>{busy ? 'Mengirim…' : session ? 'Ajukan Penyewaan' : 'Login untuk menyewa'}</button>
+              </div>
             </div>
-            <p className="mt-3 text-xs text-bone/50">Pembayaran: DP 50% di awal, pelunasan di akhir. Jaminan identitas diserahkan saat pengambilan.</p>
+            <p className="mt-3 text-xs text-bone/50">Pembayaran: DP 50% di awal, pelunasan di akhir. Saat pengambilan barang, wajib membawa KTP atau kartu pelajar (asli) sebagai jaminan.</p>
           </div>
         </div>
       </div>
