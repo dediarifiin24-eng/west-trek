@@ -249,7 +249,7 @@ export function Payments() {
 
       <h2 className="mb-3 mt-8 font-display text-3xl font-bold">Riwayat pembayaran</h2>
       {mine.length === 0 ? <Empty title="Belum ada pembayaran" /> : <div className="panel divide-y divide-white/10">{mine.map(p => (
-       <span>{p.rentals ? rentalTitle(p.rentals as Parameters<typeof rentalTitle>[0]) : ''}</span>
+      <span>{p.rentals ? rentalTitle(p.rentals as any) : ''}</span>
           <span className={`badge ${PAY_STATUS[p.payment_status]?.cls}`}>{PAY_STATUS[p.payment_status]?.label === 'Pending' ? 'Menunggu verifikasi' : PAY_STATUS[p.payment_status]?.label}</span></div>))}</div>}
     </div>
   )
