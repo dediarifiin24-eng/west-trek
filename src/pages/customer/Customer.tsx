@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { Banknote, Copy, QrCode } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
@@ -125,17 +125,22 @@ export function Payments() {
   const [mine, setMine] = useState<Payment[]>([]); const [sel, setSel] = useState(''); const [method, setMethod] = useState('')
   const [amount, setAmount] = useState(0); const [file, setFile] = useState<File | null>(null); const [busy, setBusy] = useState(false); const [jaminan, setJaminan] = useState(false)
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
-  const loadPay = useCallback(async () => { const { data } = await supabase.from('payments').select('*, rentals(rental_code, rental_items(products(name)))').order('created_at', { ascending: false }); setMine((data as Payment[]) ?? []) }, [])
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
+
+  const loadPay = useCallback(async () => {
+    const { data } = await supabase.from('payments').select('*, rentals(rental_code, rental_items(products(name)))').order('created_at', { ascending: false })
+    setMine((data as Payment[]) ?? [])
+  }, [])
   useEffect(() => { loadPay() }, [loadPay])
+
   const payable = rows?.filter(r => ['pending', 'confirmed', 'awaiting_payment', 'paid', 'active_rental'].includes(r.status)) ?? []
   const rental = payable.find(r => r.id === sel)
 
-  // Nominal otomatis: DP untuk pembayaran pertama, sisa tagihan untuk pembayaran berikutnya
   const already = rental ? mine.filter(p => p.rental_id === rental.id && p.payment_status !== 'rejected').reduce((a, p) => a + p.amount, 0) : 0
   const dpAmount = rental ? Math.ceil(rental.total_price * pay.dp_percent / 100) : 0
   const remain = rental ? Math.max(rental.total_price - already, 0) : 0
   const suggested = already === 0 ? dpAmount : remain
-  useEffect(() => { if (rental) setAmount(suggested) }, [sel, rental?.total_price, pay.dp_percent, already]) // eslint-disable-line
+  useEffect(() => { if (rental) setAmount(suggested) }, [sel, rental?.total_price, pay.dp_percent, already, suggested])
 
   const bank = pay.banks.find(b => b.code === method && b.enabled)
   const isBank = Boolean(bank)
@@ -162,19 +167,26 @@ export function Payments() {
   }
 
   const tile = 'flex h-12 w-full items-center justify-center rounded-lg'
-  const card = (code: string, label: string, icon: JSX.Element) => (
+  const card = (code: string, label: string, icon: ReactNode) => (
     <button type="button" key={code} onClick={() => setMethod(code)}
       className={`flex flex-col items-center gap-2 rounded-xl border p-3 transition ${method === code ? 'border-pine bg-pine/10' : 'border-white/10 bg-fern hover:border-pine/60'}`}>
       {icon}<span className="text-xs font-semibold">{label}</span>
     </button>
   )
+
   return (
-    <div><H>Pembayaran</H>
+    <div>
+      <H>Pembayaran</H>
       <form onSubmit={submit} className="grid gap-5 lg:grid-cols-2">
         <div className="panel space-y-4 p-5">
           <h2 className="font-display text-3xl font-bold">Bayar pesanan</h2>
           <p className="text-sm text-bone/60">DP {pay.dp_percent}% di awal, pelunasan di akhir. Pembayaran diverifikasi manual oleh admin.</p>
-          <Field label="1. Pilih pesanan"><select className="input" value={sel} onChange={e => setSel(e.target.value)}><option value="">Pilih pesanan…</option>{payable.map(r => <option key={r.id} value={r.id}>{rentalTitle(r)} ({r.rental_code}) · {rupiah(r.total_price)}</option>)}</select></Field>
+          <Field label="1. Pilih pesanan">
+            <select className="input" value={sel} onChange={e => setSel(e.target.value)}>
+              <option value="">Pilih pesanan…</option>
+              {payable.map(r => <option key={r.id} value={r.id}>{rentalTitle(r)} ({r.rental_code}) · {rupiah(r.total_price)}</option>)}
+            </select>
+          </Field>
           {rental && (
             <div className="space-y-2 rounded-xl bg-fern p-3 text-sm">
               <div className="flex justify-between"><span className="text-bone/60">Total tagihan</span><span className="font-semibold">{rupiah(rental.total_price)}</span></div>
@@ -216,7 +228,10 @@ export function Payments() {
                   <p className="text-xs uppercase tracking-wider text-bone/50">Transfer ke rekening {bank.label}</p>
                   {bank.account_number ? (
                     <>
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="font-display text-3xl font-bold tracking-wider">{bank.account_number}</p><CopyBtn text={bank.account_number.replace(/\s|-/g, '')} label="Salin no. rekening" /></div>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-display text-3xl font-bold tracking-wider">{bank.account_number}</p>
+                        <CopyBtn text={bank.account_number.replace(/\s|-/g, '')} label="Salin no. rekening" />
+                      </div>
                       <p className="text-sm text-bone/70">a.n. <span className="font-semibold text-bone">{bank.account_holder || '-'}</span></p>
                     </>
                   ) : <p className="text-sm text-sun">Nomor rekening belum diisi admin.</p>}
@@ -264,6 +279,9 @@ export function Payments() {
           ))}
         </div>
       )}
+    </div>
+  )
+}
 
 export function Notifications() {
   const [rows, setRows] = useState<Notification[] | null>(null)
@@ -271,11 +289,22 @@ export function Notifications() {
   useEffect(() => { load() }, [load])
   const readAll = async () => { await supabase.from('notifications').update({ is_read: true }).eq('is_read', false); load() }
   return (
-    <div><div className="flex items-start justify-between"><H>Notifikasi</H>{rows?.some(r => !r.is_read) && <button className="btn-ghost btn-sm" onClick={readAll}>Tandai semua dibaca</button>}</div>
+    <div>
+      <div className="flex items-start justify-between">
+        <H>Notifikasi</H>
+        {rows?.some(r => !r.is_read) && <button className="btn-ghost btn-sm" onClick={readAll}>Tandai semua dibaca</button>}
+      </div>
       {!rows ? <Skeleton className="h-32" /> : rows.length === 0 ? <Empty title="Belum ada notifikasi" /> : (
-        <div className="space-y-2">{rows.map(n => (
-          <button key={n.id} onClick={async () => { await supabase.from('notifications').update({ is_read: true }).eq('id', n.id); load() }} className={`panel block w-full p-4 text-left ${n.is_read ? 'opacity-60' : 'border-pine/40'}`}>
-            <p className="font-semibold">{!n.is_read && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-pine" />}{n.title}</p><p className="text-sm text-bone/70">{n.message}</p><p className="mt-1 text-xs text-bone/40">{fmtDate(n.created_at)}</p></button>))}</div>)}
+        <div className="space-y-2">
+          {rows.map(n => (
+            <button key={n.id} onClick={async () => { await supabase.from('notifications').update({ is_read: true }).eq('id', n.id); load() }} className={`panel block w-full p-4 text-left ${n.is_read ? 'opacity-60' : 'border-pine/40'}`}>
+              <p className="font-semibold">{!n.is_read && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-pine" />}{n.title}</p>
+              <p className="text-sm text-bone/70">{n.message}</p>
+              <p className="mt-1 text-xs text-bone/40">{fmtDate(n.created_at)}</p>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
