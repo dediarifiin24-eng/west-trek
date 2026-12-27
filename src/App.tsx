@@ -9,6 +9,7 @@ import { isConfigured } from './lib/supabase'
 import Home from './pages/Home'
 import Catalog from './pages/Catalog'
 import ProductDetail from './pages/ProductDetail'
+import Cart from './pages/Cart'
 import { Forgot, Login, Register, ResetPassword } from './pages/Auth'
 import { CustomerDashboard, Notifications, Orders, Payments, Profile, customerNav } from './pages/customer/Customer'
 import Products from './pages/admin/Products'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/" element={<Site><Home /></Site>} />
         <Route path="/produk" element={<Site><Catalog /></Site>} />
         <Route path="/produk/:slug" element={<Site><ProductDetail /></Site>} />
+        <Route path="/keranjang" element={<Site><Cart /></Site>} />
         <Route path="/masuk" element={<Login />} />
         <Route path="/daftar" element={<Register />} />
         <Route path="/lupa-password" element={<Forgot />} />
