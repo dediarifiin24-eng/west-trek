@@ -6,8 +6,8 @@ import { useAuth } from '../../context/Auth'
 import { useToast } from '../../context/Toast'
 import { useSetting, DEFAULT_PAYMENT } from '../../lib/data'
 import type { Notification, Payment, PaymentSettings, Rental } from '../../lib/types'
-import { Confirm, Empty, Field, Skeleton } from '../../components/ui'
-import { PAY_STATUS, STATUS, extOf, fmtDate, methodLabel, normalizePayment, qrisFor, rupiah, validateImage } from '../../lib/utils'
+import { Confirm, Empty, Field, JaminanNotice, Modal, Skeleton } from '../../components/ui'
+import { PAY_STATUS, STATUS, extOf, fmtDate, methodLabel, normalizePayment, qrisFor, rentalTitle, rupiah, validateImage } from '../../lib/utils'
 import type { NavItem } from '../../components/Shell'
 
 export const customerNav: NavItem[] = [
@@ -55,7 +55,7 @@ function OrderCard({ r, onCancel }: { r: Rental; onCancel?: (r: Rental) => void 
   return (
     <div className="panel p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><p className="font-semibold">{r.rental_code}</p><p className="text-xs text-bone/50">Diajukan {fmtDate(r.created_at)}</p></div>
+        <div><p className="font-semibold">{rentalTitle(r)}</p><p className="text-xs text-bone/50">{r.rental_code} · Diajukan {fmtDate(r.created_at)}</p></div>
         <StatusBadge s={r.status} />
       </div>
       <ul className="mt-3 space-y-1 text-sm text-bone/80">{r.rental_items?.map(i => <li key={i.id}>{i.quantity}× {i.products?.name} <span className="text-bone/40">· {rupiah(i.subtotal)}</span></li>)}</ul>
@@ -64,6 +64,7 @@ function OrderCard({ r, onCancel }: { r: Rental; onCancel?: (r: Rental) => void 
         <p className="font-display text-2xl font-bold text-sun">{rupiah(r.total_price)}</p>
       </div>
       {r.notes && <p className="mt-2 text-xs text-bone/50">Catatan: {r.notes}</p>}
+      {r.status === 'paid' && <JaminanNotice className="mt-3" />}
       <div className="mt-3 flex gap-2">
         {['confirmed', 'awaiting_payment', 'pending'].includes(r.status) && <Link to="/akun/pembayaran" className="btn-primary btn-sm">Bayar / unggah bukti</Link>}
         {onCancel && ['pending', 'confirmed', 'awaiting_payment'].includes(r.status) && <button className="btn-ghost btn-sm text-red-300" onClick={() => onCancel(r)}>Batalkan</button>}
@@ -81,7 +82,7 @@ export function Orders({ history }: { history?: boolean }) {
       <H>{history ? 'Riwayat Penyewaan' : 'Pesanan Saya'}</H>
       {!list ? <Skeleton className="h-40" /> : list.length === 0 ? <Empty title={history ? 'Belum ada riwayat' : 'Tidak ada pesanan aktif'} action={<Link to="/produk" className="btn-primary mt-2">Mulai sewa</Link>} />
         : <div className="space-y-3">{list.map(r => <OrderCard key={r.id} r={r} onCancel={history ? undefined : setTarget} />)}</div>}
-      <Confirm open={!!target} title="Batalkan pesanan?" message={`Pesanan ${target?.rental_code} akan dibatalkan dan stok dilepas.`} confirmText="Ya, batalkan" onClose={() => setTarget(null)}
+      <Confirm open={!!target} title="Batalkan pesanan?" message={`Pesanan ${target ? rentalTitle(target) : ''} akan dibatalkan dan stok dilepas.`} confirmText="Ya, batalkan" onClose={() => setTarget(null)}
         onYes={async () => { const { error } = await supabase.rpc('cancel_rental', { p_rental: target!.id }); error ? toast(error.message, 'err') : (toast('Pesanan dibatalkan'), load()) }} />
     </div>
   )
@@ -122,9 +123,9 @@ export function Payments() {
   const [pay0] = useSetting<PaymentSettings>('payment', DEFAULT_PAYMENT)
   const pay = useMemo(() => normalizePayment(pay0), [pay0])
   const [mine, setMine] = useState<Payment[]>([]); const [sel, setSel] = useState(''); const [method, setMethod] = useState('')
-  const [amount, setAmount] = useState(0); const [file, setFile] = useState<File | null>(null); const [busy, setBusy] = useState(false)
+  const [amount, setAmount] = useState(0); const [file, setFile] = useState<File | null>(null); const [busy, setBusy] = useState(false); const [jaminan, setJaminan] = useState(false)
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
-  const loadPay = useCallback(async () => { const { data } = await supabase.from('payments').select('*, rentals(rental_code)').order('created_at', { ascending: false }); setMine((data as Payment[]) ?? []) }, [])
+  const loadPay = useCallback(async () => { const { data } = await supabase.from('payments').select('*, rentals(rental_code, rental_items(products(name)))').order('created_at', { ascending: false }); setMine((data as Payment[]) ?? []) }, [])
   useEffect(() => { loadPay() }, [loadPay])
   const payable = rows?.filter(r => ['pending', 'confirmed', 'awaiting_payment', 'paid', 'active_rental'].includes(r.status)) ?? []
   const rental = payable.find(r => r.id === sel)
@@ -157,7 +158,7 @@ export function Payments() {
     const { error } = await supabase.from('payments').insert({ rental_id: rental.id, user_id: session!.user.id, amount, payment_method: method, proof_image: path })
     setBusy(false)
     if (error) return toast(error.message, 'err')
-    toast('Pembayaran dikirim, menunggu verifikasi admin'); setFile(null); setSel(''); setMethod(''); loadPay()
+    toast('Pembayaran dikirim, menunggu verifikasi admin'); setFile(null); setSel(''); setMethod(''); loadPay(); setJaminan(true)
   }
 
   const tile = 'flex h-12 w-full items-center justify-center rounded-lg'
@@ -173,7 +174,7 @@ export function Payments() {
         <div className="panel space-y-4 p-5">
           <h2 className="font-display text-3xl font-bold">Bayar pesanan</h2>
           <p className="text-sm text-bone/60">DP {pay.dp_percent}% di awal, pelunasan di akhir. Pembayaran diverifikasi manual oleh admin.</p>
-          <Field label="1. Pilih pesanan"><select className="input" value={sel} onChange={e => setSel(e.target.value)}><option value="">Pilih pesanan…</option>{payable.map(r => <option key={r.id} value={r.id}>{r.rental_code} · {rupiah(r.total_price)}</option>)}</select></Field>
+          <Field label="1. Pilih pesanan"><select className="input" value={sel} onChange={e => setSel(e.target.value)}><option value="">Pilih pesanan…</option>{payable.map(r => <option key={r.id} value={r.id}>{rentalTitle(r)} ({r.rental_code}) · {rupiah(r.total_price)}</option>)}</select></Field>
           {rental && (
             <div className="space-y-2 rounded-xl bg-fern p-3 text-sm">
               <div className="flex justify-between"><span className="text-bone/60">Total tagihan</span><span className="font-semibold">{rupiah(rental.total_price)}</span></div>
@@ -193,6 +194,7 @@ export function Payments() {
               {card('CASH', 'Bayar Langsung', <span className={`${tile} bg-ink text-sun`}><Banknote size={28} /></span>)}
             </div>
           </div>
+          <JaminanNotice />
         </div>
 
         <div className="panel space-y-4 p-5">
@@ -239,9 +241,15 @@ export function Payments() {
         </div>
       </form>
 
+      <Modal open={jaminan} onClose={() => setJaminan(false)} title="Pembayaran terkirim">
+        <p className="text-sm text-bone/70">Terima kasih! Pembayaranmu sedang menunggu verifikasi admin.</p>
+        <JaminanNotice className="mt-4" />
+        <button className="btn-primary mt-5 w-full" onClick={() => setJaminan(false)}>Saya mengerti</button>
+      </Modal>
+
       <h2 className="mb-3 mt-8 font-display text-3xl font-bold">Riwayat pembayaran</h2>
       {mine.length === 0 ? <Empty title="Belum ada pembayaran" /> : <div className="panel divide-y divide-white/10">{mine.map(p => (
-        <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"><span>{p.rentals?.rental_code} · {methodLabel(p.payment_method)}</span><span className="font-semibold">{rupiah(p.amount)}</span>
+        <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"><span>{p.rentals ? rentalTitle({ rental_code: p.rentals.rental_code, rental_items: p.rentals.rental_items }) : ''} · {methodLabel(p.payment_method)}</span><span className="font-semibold">{rupiah(p.amount)}</span>
           <span className={`badge ${PAY_STATUS[p.payment_status]?.cls}`}>{PAY_STATUS[p.payment_status]?.label === 'Pending' ? 'Menunggu verifikasi' : PAY_STATUS[p.payment_status]?.label}</span></div>))}</div>}
     </div>
   )
