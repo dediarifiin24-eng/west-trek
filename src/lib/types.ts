@@ -10,13 +10,13 @@ export interface Profile { id: string; full_name: string; email: string | null; 
 export interface RentalItem { id: string; product_id: string; quantity: number; daily_price: number; subtotal: number; products?: { name: string } | null }
 export interface Rental {
   id: string; user_id: string; rental_code: string; start_date: string; end_date: string
-  status: string; total_price: number; notes: string | null; created_at: string
+  status: string; total_price: number; notes: string | null; created_at: string; pickup_at?: string | null
   rental_items?: RentalItem[]; profiles?: { full_name: string; email: string | null; phone: string | null } | null
 }
 export interface Payment {
   id: string; rental_id: string; user_id: string; amount: number; payment_method: string
   proof_image: string | null; payment_status: 'pending' | 'paid' | 'rejected'; created_at: string
-  rentals?: { rental_code: string } | null; profiles?: { full_name: string } | null
+  rentals?: { rental_code: string; pickup_at?: string | null } | null; profiles?: { full_name: string } | null
 }
 export interface Notification { id: string; title: string; message: string; is_read: boolean; created_at: string }
 export interface Business { name: string; tagline: string; address: string; whatsapp: string; phone: string; instagram: string; maps_url: string; map_query: string }
