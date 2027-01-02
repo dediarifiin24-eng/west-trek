@@ -8,6 +8,8 @@ import type { BankSetting, Business, Category, PaymentSettings, Payment, Profile
 import { Confirm, Empty, Field, Skeleton } from '../../components/ui'
 import { StatusBadge } from '../customer/Customer'
 import { BLOCKING, PAY_STATUS, STATUS, STATUS_KEYS, csvCell, extOf, fmtDate, methodLabel, normalizePayment, rupiah, slugify, todayISO, validateImage } from '../../lib/utils'
+import { PickupLine } from '../../components/PickupNotice'
+import { ResetPanel, removeProofs } from '../../components/AdminDanger'
 import type { NavItem } from '../../components/Shell'
 
 export const adminNav: NavItem[] = [
@@ -23,13 +25,14 @@ const fetchRentals = async () => {
 }
 
 export function AdminDashboard() {
+  const [tick, setTick] = useState(0)
   const [s, setS] = useState<{ products: number; units: number; rented: number; customers: number; rentals: Rental[] } | null>(null)
   useEffect(() => { (async () => {
     const [p, c, r] = await Promise.all([supabase.from('products').select('id,total_stock,is_published'), supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'customer'), fetchRentals()])
     const prods = p.data ?? []
     const rented = r.filter(x => x.status === 'active_rental').flatMap(x => x.rental_items ?? []).reduce((a, i) => a + i.quantity, 0)
     setS({ products: prods.length, units: prods.reduce((a, x) => a + x.total_stock, 0), rented, customers: c.count ?? 0, rentals: r })
-  })() }, [])
+  })() }, [tick])
   if (!s) return <div><H>Dashboard</H><Skeleton className="h-64" /></div>
   const n = (f: (r: Rental) => boolean) => s.rentals.filter(f).length
   const cards: [string, number][] = [['Total produk', s.products], ['Unit tersedia (stok − disewa)', s.units - s.rented], ['Unit sedang disewa', s.rented], ['Total pesanan', s.rentals.length],
@@ -42,6 +45,8 @@ export function AdminDashboard() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map(([k, v]) => <div key={k} className="panel p-4"><p className="text-xs text-bone/50">{k}</p><p className="font-display text-5xl font-extrabold text-sun">{v}</p></div>)}</div>
       <div className="panel mt-6 p-5"><h2 className="font-display text-3xl font-bold">Pesanan 6 bulan terakhir</h2>
         <div className="mt-4 flex h-48 items-end gap-3">{data.map(d => <div key={d.key} className="flex flex-1 flex-col items-center gap-2"><span className="text-xs text-bone/60">{d.count}</span><div className="w-full rounded-t-lg bg-gradient-to-t from-pine/40 to-pine transition-all duration-700" style={{ height: `${(d.count / max) * 100}%`, minHeight: 4 }} /><span className="text-xs text-bone/50">{d.label}</span></div>)}</div></div>
+      <ResetPanel rpc="admin_reset_transactions" title="Reset semua data transaksi?" buttonText="Reset semua data transaksi" onDone={() => setTick(t => t + 1)}
+        description="Menghapus SEMUA pesanan, pembayaran (termasuk foto bukti) dan notifikasi, sehingga dashboard, pembayaran dan laporan kembali kosong. Produk, kategori, pengaturan, dan akun pelanggan tidak ikut terhapus." />
     </div>
   )
 }
@@ -67,7 +72,7 @@ const ProofLink = ({ path }: { path: string | null }) => {
 }
 
 export function AdminRentals() {
-  const toast = useToast(); const [rows, setRows] = useState<Rental[] | null>(null); const [pays, setPays] = useState<Payment[]>([]); const [flt, setFlt] = useState(''); const [open, setOpen] = useState<string | null>(null)
+  const toast = useToast(); const [rows, setRows] = useState<Rental[] | null>(null); const [pays, setPays] = useState<Payment[]>([]); const [flt, setFlt] = useState(''); const [open, setOpen] = useState<string | null>(null); const [delR, setDelR] = useState<Rental | null>(null)
   const load = useCallback(async () => { setRows(await fetchRentals()); const { data } = await supabase.from('payments').select('*').order('created_at', { ascending: false }); setPays((data as Payment[]) ?? []) }, [])
   useEffect(() => { load() }, [load])
   const setStatus = async (r: Rental, status: string) => { const { error } = await supabase.from('rentals').update({ status }).eq('id', r.id); error ? toast(error.message, 'err') : (toast('Status diperbarui'), load()) }
@@ -78,7 +83,7 @@ export function AdminRentals() {
       {!list ? <Skeleton className="h-48" /> : list.length === 0 ? <Empty title="Belum ada pesanan" /> : <div className="space-y-3">{list.map(r => (
         <div key={r.id} className="panel p-4">
           <button className="flex w-full flex-wrap items-center justify-between gap-2 text-left" onClick={() => setOpen(open === r.id ? null : r.id)}>
-            <div><p className="font-semibold">{r.rental_code} · {r.profiles?.full_name}</p><p className="text-xs text-bone/50">{fmtDate(r.start_date)} → {fmtDate(r.end_date)}</p></div>
+            <div><p className="font-semibold">{r.rental_code} · {r.profiles?.full_name}</p><p className="text-xs text-bone/50">{fmtDate(r.start_date)} → {fmtDate(r.end_date)}</p><PickupLine at={r.pickup_at} className="mt-0.5" /></div>
             <div className="flex items-center gap-3"><b className="text-sun">{rupiah(r.total_price)}</b><StatusBadge s={r.status} /></div>
           </button>
           {open === r.id && <div className="pop mt-4 space-y-3 border-t border-white/10 pt-4 text-sm">
@@ -87,8 +92,13 @@ export function AdminRentals() {
             {r.notes && <p className="text-bone/60">Catatan: {r.notes}</p>}
             {pays.filter(p => p.rental_id === r.id).map(p => <p key={p.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-fern p-2">Pembayaran {rupiah(p.amount)} ({p.payment_method}) · {p.payment_status} <ProofLink path={p.proof_image} /></p>)}
             <Field label="Ubah status pesanan"><select className="input max-w-xs" value={r.status} onChange={e => setStatus(r, e.target.value)}>{STATUS_KEYS.map(k => <option key={k} value={k}>{STATUS[k].label}</option>)}</select></Field>
+            <button type="button" className="btn-ghost btn-sm text-red-300" onClick={() => setDelR(r)}>Hapus pesanan ini</button>
           </div>}
         </div>))}</div>}
+      <Confirm open={!!delR} title="Hapus pesanan?" message={`Pesanan ${delR?.rental_code ?? ''} beserta pembayaran dan foto buktinya akan dihapus permanen.`} onClose={() => setDelR(null)}
+        onYes={async () => { const { data, error } = await supabase.rpc('admin_delete_rental', { p_id: delR!.id }); if (error) return toast(error.message, 'err'); await removeProofs(data as string[] | null); toast('Pesanan dihapus'); load() }} />
+      <ResetPanel rpc="admin_reset_transactions" title="Reset semua pesanan & pembayaran?" buttonText="Reset semua pesanan & pembayaran" onDone={load}
+        description="Menghapus SEMUA pesanan, pembayaran (termasuk foto bukti) dan notifikasi. Produk, kategori, pengaturan, dan akun pelanggan tidak ikut terhapus." />
     </div>
   )
 }
@@ -110,8 +120,8 @@ const STATUS_FILTERS: [string, string][] = [['all', 'Semua status'], ['pending',
 
 export function AdminPayments() {
   const toast = useToast(); const { session } = useAuth(); const [rows, setRows] = useState<Payment[] | null>(null)
-  const [fm, setFm] = useState('ALL'); const [fs, setFs] = useState('all')
-  const load = useCallback(async () => { const { data } = await supabase.from('payments').select('*, rentals(rental_code), profiles!payments_user_id_fkey(full_name)').order('created_at', { ascending: false }); setRows((data as Payment[]) ?? []) }, [])
+  const [fm, setFm] = useState('ALL'); const [fs, setFs] = useState('all'); const [delP, setDelP] = useState<Payment | null>(null)
+  const load = useCallback(async () => { const { data } = await supabase.from('payments').select('*, rentals(rental_code, pickup_at), profiles!payments_user_id_fkey(full_name)').order('created_at', { ascending: false }); setRows((data as Payment[]) ?? []) }, [])
   useEffect(() => { load() }, [load])
   const set = async (p: Payment, payment_status: string) => { const { error } = await supabase.from('payments').update({ payment_status, verified_by: session!.user.id }).eq('id', p.id); error ? toast(error.message, 'err') : (toast('Status pembayaran diperbarui'), load()) }
 
@@ -147,11 +157,16 @@ export function AdminPayments() {
           </div>
           {shown.length === 0 ? <Empty title="Belum ada pembayaran" hint={rows.length ? 'Tidak ada data untuk filter ini.' : undefined} /> : <div className="space-y-3">{shown.map(p => (
             <div key={p.id} className="panel flex flex-wrap items-center justify-between gap-3 p-4">
-              <div><p className="font-semibold">{p.rentals?.rental_code} · {p.profiles?.full_name}</p><p className="text-sm text-bone/60">{rupiah(p.amount)} · {methodLabel(p.payment_method)} · {fmtDate(p.created_at)}</p><ProofLink path={p.proof_image} /></div>
+              <div><p className="font-semibold">{p.rentals?.rental_code} · {p.profiles?.full_name}</p><p className="text-sm text-bone/60">{rupiah(p.amount)} · {methodLabel(p.payment_method)} · {fmtDate(p.created_at)}</p><ProofLink path={p.proof_image} /><PickupLine at={p.rentals?.pickup_at} className="mt-1" /></div>
               <div className="flex items-center gap-2"><span className={`badge ${PAY_STATUS[p.payment_status]?.cls}`}>{PAY_STATUS[p.payment_status]?.label ?? p.payment_status}</span>
                 {p.payment_status !== 'paid' && <button className="btn-primary btn-sm" onClick={() => set(p, 'paid')}>Verifikasi</button>}
-                {p.payment_status === 'pending' && <button className="btn-ghost btn-sm text-red-300" onClick={() => set(p, 'rejected')}>Tolak</button>}</div>
+                {p.payment_status === 'pending' && <button className="btn-ghost btn-sm text-red-300" onClick={() => set(p, 'rejected')}>Tolak</button>}
+                <button className="btn-ghost btn-sm text-red-300" onClick={() => setDelP(p)}>Hapus</button></div>
             </div>))}</div>}
+          <Confirm open={!!delP} title="Hapus pembayaran?" message={`Pembayaran ${delP ? rupiah(delP.amount) : ''} untuk pesanan ${delP?.rentals?.rental_code ?? ''} beserta foto buktinya akan dihapus permanen. Status pesanan tidak berubah.`} onClose={() => setDelP(null)}
+            onYes={async () => { const { data, error } = await supabase.rpc('admin_delete_payment', { p_id: delP!.id }); if (error) return toast(error.message, 'err'); await removeProofs(data as string | null); toast('Pembayaran dihapus'); load() }} />
+          <ResetPanel rpc="admin_reset_payments" title="Reset semua pembayaran?" buttonText="Reset semua pembayaran" onDone={load}
+            description="Menghapus SEMUA catatan pembayaran beserta foto buktinya. Pesanan tetap ada dan statusnya tidak berubah." />
         </>
       )}
     </div>
@@ -159,8 +174,8 @@ export function AdminPayments() {
 }
 
 export function Reports() {
-  const [rows, setRows] = useState<Rental[] | null>(null)
-  useEffect(() => { fetchRentals().then(setRows) }, [])
+  const [rows, setRows] = useState<Rental[] | null>(null); const [tick, setTick] = useState(0)
+  useEffect(() => { fetchRentals().then(setRows) }, [tick])
   if (!rows) return <div><H>Laporan</H><Skeleton className="h-48" /></div>
   const earned = rows.filter(r => ['paid', 'active_rental', 'returned', 'completed'].includes(r.status))
   const byMonth: Record<string, number> = {}; earned.forEach(r => { const k = r.start_date.slice(0, 7); byMonth[k] = (byMonth[k] ?? 0) + r.total_price })
@@ -176,6 +191,8 @@ export function Reports() {
         <div className="panel p-5"><h2 className="font-display text-2xl font-bold">Per bulan</h2><ul className="mt-3 space-y-2 text-sm">{Object.entries(byMonth).sort().reverse().map(([k, v]) => <li key={k} className="flex justify-between"><span>{k}</span><b>{rupiah(v)}</b></li>)}{!Object.keys(byMonth).length && <li className="text-bone/50">Belum ada data</li>}</ul></div>
         <div className="panel p-5"><h2 className="font-display text-2xl font-bold">Produk terlaris</h2><ul className="mt-3 space-y-2 text-sm">{Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => <li key={k} className="flex justify-between"><span>{k}</span><b>{v} unit</b></li>)}{!Object.keys(top).length && <li className="text-bone/50">Belum ada data</li>}</ul></div>
       </div>
+      <ResetPanel rpc="admin_reset_transactions" title="Reset semua data laporan?" buttonText="Reset semua data laporan" onDone={() => setTick(t => t + 1)}
+        description="Menghapus SEMUA pesanan, pembayaran (termasuk foto bukti) dan notifikasi, sehingga laporan kembali kosong. Produk, kategori, pengaturan, dan akun pelanggan tidak ikut terhapus." />
     </div>
   )
 }
