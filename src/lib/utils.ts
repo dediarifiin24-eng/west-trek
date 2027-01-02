@@ -97,3 +97,11 @@ export const rentalTitle = (r: {
   if (names.length === 0) return r.rental_code || 'Penyewaan'
   return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1} lainnya`
 }
+
+// ---------- Jam pengambilan barang (3 jam setelah pemesanan, ditampilkan dalam WIB) ----------
+export const pickupParts = (iso: string) => {
+  const d = new Date(iso)
+  const date = d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
+  const time = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).replace('.', ':')
+  return { date, time: `${time} WIB` }
+}
