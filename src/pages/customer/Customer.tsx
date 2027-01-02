@@ -8,6 +8,7 @@ import { useSetting, DEFAULT_PAYMENT } from '../../lib/data'
 import type { Notification, Payment, PaymentSettings, Rental } from '../../lib/types'
 import { Confirm, Empty, Field, JaminanNotice, Modal, Skeleton } from '../../components/ui'
 import { PAY_STATUS, STATUS, extOf, fmtDate, methodLabel, normalizePayment, qrisFor, rentalTitle, rupiah, validateImage } from '../../lib/utils'
+import { PickupBox, PickupLine } from '../../components/PickupNotice'
 import type { NavItem } from '../../components/Shell'
 
 export const customerNav: NavItem[] = [
@@ -64,6 +65,7 @@ function OrderCard({ r, onCancel }: { r: Rental; onCancel?: (r: Rental) => void 
         <p className="font-display text-2xl font-bold text-sun">{rupiah(r.total_price)}</p>
       </div>
       {r.notes && <p className="mt-2 text-xs text-bone/50">Catatan: {r.notes}</p>}
+      {!['cancelled', 'returned', 'completed'].includes(r.status) && <PickupLine at={r.pickup_at} className="mt-2" />}
       {r.status === 'paid' && <JaminanNotice className="mt-3" />}
       <div className="mt-3 flex gap-2">
         {['confirmed', 'awaiting_payment', 'pending'].includes(r.status) && <Link to="/akun/pembayaran" className="btn-primary btn-sm">Bayar / unggah bukti</Link>}
@@ -124,6 +126,7 @@ export function Payments() {
   const pay = useMemo(() => normalizePayment(pay0), [pay0])
   const [mine, setMine] = useState<Payment[]>([]); const [sel, setSel] = useState(''); const [method, setMethod] = useState('')
   const [amount, setAmount] = useState(0); const [file, setFile] = useState<File | null>(null); const [busy, setBusy] = useState(false); const [jaminan, setJaminan] = useState(false)
+  const [sent, setSent] = useState<{ code: string; pickup_at: string | null } | null>(null)
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
@@ -163,7 +166,7 @@ export function Payments() {
     const { error } = await supabase.from('payments').insert({ rental_id: rental.id, user_id: session!.user.id, amount, payment_method: method, proof_image: path })
     setBusy(false)
     if (error) return toast(error.message, 'err')
-    toast('Pembayaran dikirim, menunggu verifikasi admin'); setFile(null); setSel(''); setMethod(''); loadPay(); setJaminan(true)
+    toast('Pembayaran dikirim, menunggu verifikasi admin'); setSent({ code: rental.rental_code, pickup_at: rental.pickup_at ?? null }); setFile(null); setSel(''); setMethod(''); loadPay(); setJaminan(true)
   }
 
   const tile = 'flex h-12 w-full items-center justify-center rounded-lg'
@@ -189,6 +192,7 @@ export function Payments() {
           </Field>
           {rental && (
             <div className="space-y-2 rounded-xl bg-fern p-3 text-sm">
+              <PickupLine at={rental.pickup_at} />
               <div className="flex justify-between"><span className="text-bone/60">Total tagihan</span><span className="font-semibold">{rupiah(rental.total_price)}</span></div>
               {already > 0 && <div className="flex justify-between"><span className="text-bone/60">Sudah dibayar / menunggu verifikasi</span><span>{rupiah(already)}</span></div>}
               <div className="flex flex-wrap gap-2 pt-1">
@@ -257,7 +261,8 @@ export function Payments() {
       </form>
 
       <Modal open={jaminan} onClose={() => setJaminan(false)} title="Pembayaran terkirim">
-        <p className="text-sm text-bone/70">Terima kasih! Pembayaranmu sedang menunggu verifikasi admin.</p>
+        <p className="text-sm text-bone/70">Terima kasih! Pembayaranmu{sent?.code ? <> untuk pesanan <b className="text-bone">{sent.code}</b></> : null} sedang menunggu verifikasi admin.</p>
+        <PickupBox at={sent?.pickup_at} className="mt-4" />
         <JaminanNotice className="mt-4" />
         <button className="btn-primary mt-5 w-full" onClick={() => setJaminan(false)}>Saya mengerti</button>
       </Modal>
