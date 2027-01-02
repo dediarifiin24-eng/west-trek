@@ -9,6 +9,7 @@ import { useAuth } from '../context/Auth'
 import { useToast } from '../context/Toast'
 import ProductCard from '../components/ProductCard'
 import { Skeleton } from '../components/ui'
+import { OrderSuccess, loadOrderInfo, type OrderInfo } from '../components/PickupNotice'
 import { addDays, calcPrice, diffDays, rupiah, todayISO } from '../lib/utils'
 
 export default function ProductDetail() {
@@ -20,6 +21,7 @@ export default function ProductDetail() {
   const [start, setStart] = useState(todayISO()); const [end, setEnd] = useState(addDays(todayISO(), 1))
   const [qty, setQty] = useState(1); const [notes, setNotes] = useState('')
   const [avail, setAvail] = useState<number | null>(null); const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<OrderInfo | null>(null)
 
   useEffect(() => {
     setP(undefined); setImg(0)
@@ -48,10 +50,10 @@ export default function ProductDetail() {
   const submit = async () => {
     if (!session) return nav('/masuk', { state: { from: `/produk/${p.slug}#sewa` } })
     setBusy(true)
-    const { error } = await supabase.rpc('create_rental', { p_items: [{ product_id: p.id, quantity: qty }], p_start: start, p_end: end, p_notes: notes || null })
-    setBusy(false)
-    if (error) return toast(error.message, 'err')
-    toast('Pesanan diajukan! Admin akan segera mengonfirmasi.'); nav('/akun/pesanan')
+    const { data: rentalId, error } = await supabase.rpc('create_rental', { p_items: [{ product_id: p.id, quantity: qty }], p_start: start, p_end: end, p_notes: notes || null })
+    if (error) { setBusy(false); return toast(error.message, 'err') }
+    const info = typeof rentalId === 'string' ? await loadOrderInfo(rentalId) : { rental_code: '', pickup_at: null }
+    setBusy(false); setDone(info)
   }
 
   return (
@@ -100,6 +102,7 @@ export default function ProductDetail() {
       </div>
       {related.length > 0 && <section className="mt-16"><h2 className="font-display text-4xl font-bold uppercase">Rekomendasi lainnya</h2>
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">{related.map(r => <ProductCard key={r.id} p={r} />)}</div></section>}
+      <OrderSuccess info={done} onClose={() => { setDone(null); nav('/akun/pesanan') }} />
     </div>
   )
 }
